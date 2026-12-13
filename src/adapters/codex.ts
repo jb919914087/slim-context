@@ -73,9 +73,16 @@ export function installCodex(
     Boolean(options.forceCompact),
   );
   if (compactRes.action === 'preserved') {
-    warnings.push(
-      `Preserved existing experimental_compact_prompt_file in ${configPath}. Re-run with --force-compact to replace it.`,
-    );
+    const existingVal = getTopLevelKeyValue(originalToml, 'experimental_compact_prompt_file');
+    if (existingVal && existingVal.replace(/\\/g, '/').toLowerCase() === promptForward.toLowerCase()) {
+      actions.push(
+        `${dryRun ? '[dry-run] ' : ''}Kept experimental_compact_prompt_file = "${promptForward}" (already configured)`,
+      );
+    } else {
+      warnings.push(
+        `Preserved existing experimental_compact_prompt_file in ${configPath}. Re-run with --force-compact to replace it.`,
+      );
+    }
   } else {
     actions.push(
       `${dryRun ? '[dry-run] ' : ''}Set experimental_compact_prompt_file = "${promptForward}" (${compactRes.action})`,

@@ -113,15 +113,21 @@ async function cmdInstall(p: ParsedArgs): Promise<number> {
   for (const client of p.clients) {
     if (client === 'codex') {
       const r = installCodex(opts, backupDir);
-      manifest.clients.codex = r.record;
+      manifest.clients.codex = existing?.clients.codex ?? r.record;
       reports.push(r.report);
     } else if (client === 'zcode') {
       const r = installZCode(opts, backupDir);
-      manifest.clients.zcode = r.record;
+      manifest.clients.zcode = existing?.clients.zcode ?? r.record;
       reports.push(r.report);
     } else if (client === 'orca') {
       const r = installOrca(opts, backupDir);
-      manifest.clients.orca = r.record;
+      manifest.clients.orca = existing?.clients.orca
+        ? {
+            ...existing.clients.orca,
+            mcpRegisteredViaCli: r.record.mcpRegisteredViaCli,
+            orcaCommand: r.record.orcaCommand,
+          }
+        : r.record;
       reports.push(r.report);
     }
   }

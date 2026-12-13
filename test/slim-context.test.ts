@@ -128,7 +128,8 @@ test('isolated CLI lifecycle: install -> doctor -> uninstall across Codex, ZCode
 
     const runCli = (args: string[]) => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
 
-    // Install (preserving custom compact prompt + ZCode toolSearchMode)
+    // Install twice (verify idempotency preserves original manifest baseline for clean uninstall)
+    runCli(['install', '--home', tmpHome, '--orca-bot-dir', orcaBot, '--no-orca-cli']);
     runCli(['install', '--home', tmpHome, '--orca-bot-dir', orcaBot, '--no-orca-cli']);
     const afterCodex = fs.readFileSync(codexCfg, 'utf8');
     assert.ok(afterCodex.includes('# User header comment'));

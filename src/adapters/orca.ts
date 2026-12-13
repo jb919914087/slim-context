@@ -99,16 +99,39 @@ export function installOrca(
       const stdout =
         err && typeof err === 'object' && 'stdout' in err ? String((err as { stdout?: unknown }).stdout ?? '') : '';
       const combined = `${stdout}\n${stderr}\n${err instanceof Error ? err.message : String(err)}`;
-      if (/already has a tool named slim-context/i.test(combined)) {
+      if (/which this bot gets too/i.test(combined)) {
+        actions.push(
+          `Orca already inherits 'slim-context' from Codex/Claude Code (no duplicate tool added)`,
+        );
+      } else if (/already has a tool named slim-context/i.test(combined)) {
         try {
           execFileSync('orca', rmArgs, {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe'],
             timeout: 15_000,
           });
-          runAdd();
-          mcpRegisteredViaCli = true;
-          actions.push(`Updated existing Orca MCP server via Orca CLI: ${display}`);
+          try {
+            runAdd();
+            mcpRegisteredViaCli = true;
+            actions.push(`Updated existing Orca MCP server via Orca CLI: ${display}`);
+          } catch (reAddErr) {
+            const reStderr =
+              reAddErr && typeof reAddErr === 'object' && 'stderr' in reAddErr
+                ? String((reAddErr as { stderr?: unknown }).stderr ?? '')
+                : '';
+            const reStdout =
+              reAddErr && typeof reAddErr === 'object' && 'stdout' in reAddErr
+                ? String((reAddErr as { stdout?: unknown }).stdout ?? '')
+                : '';
+            const reCombined = `${reStdout}\n${reStderr}\n${reAddErr instanceof Error ? reAddErr.message : String(reAddErr)}`;
+            if (/which this bot gets too/i.test(reCombined)) {
+              actions.push(
+                `Removed duplicate Orca tool; bot now inherits 'slim-context' cleanly from Codex/Claude Code`,
+              );
+            } else {
+              throw reAddErr;
+            }
+          }
         } catch (retryErr) {
           const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
           warnings.push(
