@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { installOrca } from '../src/adapters/orca.js';
 import { runBenchmark } from '../src/bench/run-bench.js';
 import { CandidateIndexer } from '../src/core/candidates.js';
 import { getCheckpointTemplate, validateCheckpoint } from '../src/core/checkpoint.js';
@@ -163,6 +164,25 @@ test('isolated CLI lifecycle: install -> doctor -> uninstall across Codex, ZCode
     assert.equal(cleanedZcode.mcp.servers['slim-context'], undefined);
     assert.deepEqual(cleanedZcode, JSON.parse(origZcode));
     assert.equal(fs.existsSync(path.join(orcaBot, 'skills', 'slim-context', 'SKILL.md')), false);
+  });
+});
+
+test('orca adapter quotes Windows paths with spaces in orca bot tools add', async () => {
+  await withTempDir('slim-ctx-orca-quote-', (dir) => {
+    const { record } = installOrca(
+      {
+        homeDir: dir,
+        orcaBotDir: path.join(dir, 'bot'),
+        nodePath: 'C:\\Program Files\\nodejs\\node.exe',
+        cliPath: 'D:\\My Projects\\slim-context\\dist\\cli.js',
+        dryRun: true,
+      },
+      path.join(dir, 'backup'),
+    );
+    assert.ok(
+      record.orcaCommand.includes('"C:/Program Files/nodejs/node.exe" "D:/My Projects/slim-context/dist/cli.js" serve'),
+      `Unexpected orcaCommand: ${record.orcaCommand}`,
+    );
   });
 });
 

@@ -160,7 +160,13 @@ async function cmdDoctor(p: ParsedArgs): Promise<number> {
 }
 
 async function cmdUninstall(p: ParsedArgs): Promise<number> {
-  const opts: AdapterOptions = { homeDir: p.homeDir, orcaBotDir: p.orcaBotDir, dryRun: p.dryRun };
+  const opts: AdapterOptions = {
+    homeDir: p.homeDir,
+    orcaBotDir: p.orcaBotDir,
+    orcaBotName: p.orcaBotName,
+    dryRun: p.dryRun,
+    noOrcaCli: p.noOrcaCli,
+  };
   const manifest = loadManifest(p.homeDir);
   const reports = [];
   for (const client of p.clients) {

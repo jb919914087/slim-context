@@ -32,20 +32,27 @@ function resolveOrcaPaths(options: AdapterOptions) {
   return { orcaBotDir, skillPath };
 }
 
+function quoteCmdToken(token: string): string {
+  return /[\s"]/.test(token) ? `"${token.replace(/"/g, '\\"')}"` : token;
+}
+
 function buildOrcaToolsAddCommand(options: AdapterOptions): {
   args: string[];
+  rmArgs: string[];
   display: string;
 } {
   const nodePath = options.nodePath ?? process.execPath;
   const cliPath = options.cliPath ?? getCliEntryPath();
-  const serverCmd = `${toForwardSlashes(nodePath)} ${toForwardSlashes(cliPath)} serve`;
+  const serverCmd = `${quoteCmdToken(toForwardSlashes(nodePath))} ${quoteCmdToken(toForwardSlashes(cliPath))} serve`;
   const args = ['bot', 'tools', 'add', serverCmd, '--name', 'slim-context'];
+  const rmArgs = ['bot', 'tools', 'rm', 'slim-context'];
   if (options.orcaBotName) {
     args.push('--bot', options.orcaBotName);
+    rmArgs.push('--bot', options.orcaBotName);
   }
   const botFlag = options.orcaBotName ? ` --bot '${options.orcaBotName}'` : '';
   const display = `orca bot tools add '${serverCmd}' --name slim-context${botFlag}`;
-  return { args, display };
+  return { args, rmArgs, display };
 }
 
 export function installOrca(
@@ -57,7 +64,7 @@ export function installOrca(
   const noOrcaCli = Boolean(options.noOrcaCli);
   const skillContent = fs.readFileSync(getAssetPath('skills', 'slim-context', 'SKILL.md'), 'utf8');
   const skillExistedBefore = fs.existsSync(skillPath);
-  const { args, display } = buildOrcaToolsAddCommand(options);
+  const { args, rmArgs, display } = buildOrcaToolsAddCommand(options);
 
   const actions: string[] = [
     `${dryRun ? '[dry-run] ' : ''}Installed Orca SKILL.md -> ${skillPath}`,
@@ -76,19 +83,44 @@ export function installOrca(
       `Skipped live Orca CLI registration (${dryRun ? 'dry-run' : '--no-orca-cli'}). Exact command: ${display}`,
     );
   } else {
-    try {
+    const runAdd = () =>
       execFileSync('orca', args, {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: 15_000,
       });
+    try {
+      runAdd();
       mcpRegisteredViaCli = true;
       actions.push(`Registered MCP server via Orca CLI: ${display}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      warnings.push(
-        `Could not run '${display}' automatically (${msg}). Run that command manually or inherit slim-context from Codex.`,
-      );
+      const stderr =
+        err && typeof err === 'object' && 'stderr' in err ? String((err as { stderr?: unknown }).stderr ?? '') : '';
+      const stdout =
+        err && typeof err === 'object' && 'stdout' in err ? String((err as { stdout?: unknown }).stdout ?? '') : '';
+      const combined = `${stdout}\n${stderr}\n${err instanceof Error ? err.message : String(err)}`;
+      if (/already has a tool named slim-context/i.test(combined)) {
+        try {
+          execFileSync('orca', rmArgs, {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 15_000,
+          });
+          runAdd();
+          mcpRegisteredViaCli = true;
+          actions.push(`Updated existing Orca MCP server via Orca CLI: ${display}`);
+        } catch (retryErr) {
+          const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          warnings.push(
+            `Could not update existing Orca tool 'slim-context' automatically (${msg}). Run 'orca bot tools rm slim-context' then '${display}'.`,
+          );
+        }
+      } else {
+        const msg = err instanceof Error ? err.message : String(err);
+        warnings.push(
+          `Could not run '${display}' automatically (${msg}). Run that command manually or inherit slim-context from Codex.`,
+        );
+      }
     }
   }
 
@@ -127,16 +159,28 @@ export function doctorOrca(options: AdapterOptions): ClientDoctorReport {
     });
   }
 
+  const canonicalSkillDir = fs.existsSync(path.dirname(skillPath))
+    ? toForwardSlashes(fs.realpathSync(path.dirname(skillPath))).toLowerCase()
+    : '';
+  const isSeparateDuplicate = (candidate: string): boolean => {
+    if (!fs.existsSync(candidate)) return false;
+    if (!canonicalSkillDir) return true;
+    try {
+      return toForwardSlashes(fs.realpathSync(candidate)).toLowerCase() !== canonicalSkillDir;
+    } catch {
+      return true;
+    }
+  };
   const forbiddenClaude = path.join(orcaBotDir, '.claude', 'skills', 'slim-context');
   const forbiddenAgents = path.join(orcaBotDir, '.agents', 'skills', 'slim-context');
-  const cleanPaths = !fs.existsSync(forbiddenClaude) && !fs.existsSync(forbiddenAgents);
+  const cleanPaths = !isSeparateDuplicate(forbiddenClaude) && !isSeparateDuplicate(forbiddenAgents);
   checks.push({
     name: 'orca.skill_location_policy',
     ok: cleanPaths,
     severity: cleanPaths ? 'ok' : 'fail',
     message: cleanPaths
-      ? 'Clean Orca skill layout (nothing written to .claude/skills or .agents/skills)'
-      : 'Found unexpected slim-context files under .claude/skills or .agents/skills',
+      ? 'Clean Orca skill layout (only in skills/; any .claude/.agents link is Orca-managed)'
+      : 'Found separate slim-context files under .claude/skills or .agents/skills',
   });
 
   const { display } = buildOrcaToolsAddCommand(options);
@@ -149,20 +193,42 @@ export function doctorOrca(options: AdapterOptions): ClientDoctorReport {
     });
   } else {
     try {
-      const out = execFileSync('orca', ['bot', 'tools', '--json'], {
+      const listArgs = ['bot', 'tools', '--json'];
+      if (options.orcaBotName) listArgs.push('--bot', options.orcaBotName);
+      const out = execFileSync('orca', listArgs, {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: 10_000,
       });
-      const registered = out.includes('slim-context');
-      checks.push({
-        name: 'orca.mcp_registration',
-        ok: registered,
-        severity: registered ? 'ok' : 'warn',
-        message: registered
-          ? 'slim-context reported by `orca bot tools --json`'
-          : `slim-context not listed by \`orca bot tools\`. Run: ${display}`,
-      });
+      const parsed = JSON.parse(out) as {
+        result?: {
+          own?: Array<{ name?: string; detail?: string }>;
+          inherited?: Array<{ name?: string }>;
+          problems?: Record<string, { kind?: string; detail?: string }>;
+        };
+      };
+      const ownEntry = parsed.result?.own?.find((t) => t.name === 'slim-context');
+      const inheritedEntry = parsed.result?.inherited?.find((t) => t.name === 'slim-context');
+      const problem = parsed.result?.problems?.['slim-context'];
+      const registered = Boolean(ownEntry || inheritedEntry);
+
+      if (problem) {
+        checks.push({
+          name: 'orca.mcp_registration',
+          ok: false,
+          severity: 'fail',
+          message: `slim-context has Orca startup problem (${problem.kind ?? 'error'}): ${problem.detail ?? 'unknown'}`,
+        });
+      } else {
+        checks.push({
+          name: 'orca.mcp_registration',
+          ok: registered,
+          severity: registered ? 'ok' : 'warn',
+          message: registered
+            ? `slim-context healthy in \`orca bot tools --json\` (${ownEntry ? 'own' : 'inherited'})`
+            : `slim-context not listed by \`orca bot tools\`. Run: ${display}`,
+        });
+      }
     } catch {
       checks.push({
         name: 'orca.mcp_registration',
@@ -200,9 +266,26 @@ export function uninstallOrca(
   }
 
   if (record?.mcpRegisteredViaCli) {
-    warnings.push(
-      'Orca MCP tool registration via `orca bot tools add` must be removed in Orca settings if no longer needed.',
-    );
+    const { rmArgs } = buildOrcaToolsAddCommand(options);
+    if (dryRun || options.noOrcaCli) {
+      actions.push(
+        `${dryRun ? '[dry-run] ' : ''}Skipped live Orca CLI tool removal (${dryRun ? 'dry-run' : '--no-orca-cli'}). Exact command: orca ${rmArgs.join(' ')}`,
+      );
+    } else {
+      try {
+        execFileSync('orca', rmArgs, {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 15_000,
+        });
+        actions.push(`Removed Orca MCP tool via CLI: orca ${rmArgs.join(' ')}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        warnings.push(
+          `Could not run 'orca ${rmArgs.join(' ')}' automatically (${msg}). Remove slim-context in Orca if still present.`,
+        );
+      }
+    }
   }
 
   return { client: 'orca', ok: true, actions, warnings };
