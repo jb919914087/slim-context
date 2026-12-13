@@ -3,7 +3,7 @@
 Zero-Python, deterministic Node/TypeScript one-command token-saving skill + 4-tool local MCP plugin for **Codex**, **ZCode**, and **Orca**.
 
 - **Zero Python / zero native addons / zero LLM API calls / zero vector DBs** (Node.js >= 20).
-- **Strict token budgets**: unified `SKILL.md` is **485 / 800** est. tokens; all 4 MCP tool schemas combined are **622 / 1,500** est. tokens.
+- **Strict token budgets**: unified `SKILL.md` is **601 / 800** est. tokens; all 4 MCP tool schemas combined are **622 / 1,500** est. tokens.
 - **Surgical & reversible**: timestamped backups + install manifest preserve comments, custom settings, and post-install user edits.
 
 ## 4-Layer Architecture
@@ -13,26 +13,40 @@ Zero-Python, deterministic Node/TypeScript one-command token-saving skill + 4-to
 3. **Layer 3 · Noisy Output Compressor (`ctx_run` + `ctx_search`)** — Runs shell commands; outputs over threshold (default 2,000 chars) spill to local session storage, returning only exit code, highlights, head/tail, and `output_id` for BM25 or line-window lookup.
 4. **Layer 4 · Loss-Aware Compaction (`ctx_checkpoint` + `assets/prompts/compact-checkpoint.md`)** — 8 fixed English headings (`Goal`, `Constraints & Preferences`, `Completed Work`, `Current State`, `Blockers`, `Key Decisions`, `Pending User Asks`, `Critical Context & Relevant Files`), verified copyable commands, ruled-out dead ends, untrusted-data framing, and secret-leak scanning.
 
+## Install from GitHub
+
+slim-context is not published to npm yet. Clone and build it locally before running the CLI.
+
+```sh
+git clone https://github.com/jb919914087/slim-context.git
+cd slim-context
+npm install
+npm run build
+```
+
+Run `node dist/cli.js` from the checkout, or run `npm link` there to use the `slim-context` command from any directory.
+
 ## Usage
 
 ```sh
 # Install for Codex, ZCode, and Orca (preview first with --dry-run)
-npx slim-context install --dry-run
-npx slim-context install --clients codex,zcode,orca
+node dist/cli.js install --dry-run
+node dist/cli.js install --clients codex,zcode,orca
 
 # Verify installation, live MCP stdio probe (4 tools), and token budgets
-npx slim-context doctor
+node dist/cli.js doctor
 
 # Run deterministic baseline vs slim-context benchmark
-npx slim-context bench
+node dist/cli.js bench
 
 # Surgically remove slim-context entries without clobbering other config edits
-npx slim-context uninstall
+node dist/cli.js uninstall
 ```
 
 Useful flags:
 - `--clients codex,zcode,orca` — target a subset of clients
 - `--home <dir>` / `--orca-bot-dir <dir>` — isolate installation/testing in a custom directory
+- `--orca-bot-name <name>` — target a named Orca bot when registering, checking, or removing its MCP server
 - `--force-compact` — replace an existing Codex `experimental_compact_prompt_file` (preserved by default)
 - `--no-orca-cli` — skip calling `orca bot tools add` and print the exact registration command
 - `--json` — machine-readable output

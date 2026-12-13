@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Zero-Python Node/TS one-command token-saving skill and 4-tool local MCP server for Codex, ZCode, and Orca.",
   "license": "MIT",
+  "author": "jb919914087",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jb919914087/slim-context.git"
+  },
+  "homepage": "https://github.com/jb919914087/slim-context#readme",
+  "bugs": {
+    "url": "https://github.com/jb919914087/slim-context/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=20.0.0"
